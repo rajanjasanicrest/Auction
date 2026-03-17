@@ -1,2 +1,4 @@
 player_images/
 team_images/
+node_modules/
+.env

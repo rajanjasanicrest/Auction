@@ -1,6 +1,6 @@
-const employeeId = "169";
+const employeeId = "239";
 const basePrice = "10";
-const isIcon = false;
+const isIcon = true;
 
 // TEAMS DATA
 const COLUMNS_PER_TEAM = 3;
