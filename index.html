@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -6,97 +6,118 @@
     <title>CREST Box Tournament 5.0</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
-  <body style="font-size: 25px;">
+  <body style="font-size: 25px">
+    <!-- Loading Screen -->
     <div class="loading-screen">
       <h1 class="animated-title">
-        <span style="--i:1">🏆</span>
-        <span style="--i:2">C</span>
-        <span style="--i:3">R</span>
-        <span style="--i:4">E</span>
-        <span style="--i:5">S</span>
-        <span style="--i:6">T</span>
-        <span style="--i:7"> </span>
-        <span style="--i:8">B</span>
-        <span style="--i:9">o</span>
-        <span style="--i:10">x</span>
-        <span style="--i:11"> </span>
-        <span style="--i:12">T</span>
-        <span style="--i:13">o</span>
-        <span style="--i:14">u</span>
-        <span style="--i:15">r</span>
-        <span style="--i:16">n</span>
-        <span style="--i:17">a</span>
-        <span style="--i:18">m</span>
-        <span style="--i:19">e</span>
-        <span style="--i:20">n</span>
-        <span style="--i:21">t</span>
-        <span style="--i:22"> </span>
-        <span style="--i:23">5</span>
-        <span style="--i:24">.</span>
-        <span style="--i:25">0</span>
-        <span style="--i:26"> </span>
-        <span style="--i:27">🏆</span>
+        <span style="--i: 1">🏆</span>
+        <span style="--i: 2">C</span>
+        <span style="--i: 3">R</span>
+        <span style="--i: 4">E</span>
+        <span style="--i: 5">S</span>
+        <span style="--i: 6">T</span>
+        <span style="--i: 7"> </span>
+        <span style="--i: 8">B</span>
+        <span style="--i: 9">o</span>
+        <span style="--i: 10">x</span>
+        <span style="--i: 11"> </span>
+        <span style="--i: 12">T</span>
+        <span style="--i: 13">o</span>
+        <span style="--i: 14">u</span>
+        <span style="--i: 15">r</span>
+        <span style="--i: 16">n</span>
+        <span style="--i: 17">a</span>
+        <span style="--i: 18">m</span>
+        <span style="--i: 19">e</span>
+        <span style="--i: 20">n</span>
+        <span style="--i: 21">t</span>
+        <span style="--i: 22"> </span>
+        <span style="--i: 23">5</span>
+        <span style="--i: 24">.</span>
+        <span style="--i: 25">0</span>
+        <span style="--i: 26"> </span>
+        <span style="--i: 27">🏆</span>
       </h1>
     </div>
+
     <div class="main-content">
+      <!-- Header -->
       <header class="header">
         <h1>🏆 CREST Box Tournament 5.0 🏆</h1>
+        <div class="header-actions">
+          <button
+            id="export-btn"
+            class="header-btn export-btn"
+            title="Export team data as JSON"
+          >
+            📥 Export Data
+          </button>
+          <button
+            id="reset-btn"
+            class="header-btn reset-btn"
+            title="Reset all team data (fresh auction)"
+          >
+            🔄 Reset
+          </button>
+        </div>
       </header>
+
       <div class="main-container">
-        <!-- Left Side: Captains List -->
+        <!-- Left Teams Panel -->
         <div class="teams-list">
-          <h3>👑 Teams & Budgets</h3>
-          <ul id="teams-container">
-            <!-- Team 1 to Team 6 -->
-            <li class="team-li">
-              <div class="team-details"><span id="team-1" /></div>
-              <div class="team-details"><span id="team-2" /></div>
-            </li>
-            <li class="team-li">
-              <div class="team-details"><span id="team-3" /></div>
-              <div class="team-details"><span id="team-4" /></div>
-            </li>
-            <li class="team-li">
-              <div class="team-details"><span id="team-5" /></div>
-              <div class="team-details"><span id="team-6" /></div>
-            </li>
+          <h3>👑 Teams &amp; Budgets</h3>
+          <ul id="teams-left">
+            <!-- Dynamically populated by script.js -->
           </ul>
         </div>
 
-        <!-- Right Side: Auction Container -->
+        <!-- Center: Auction Container -->
         <div class="auction-container">
+          <!-- Player ID Input -->
+          <div class="player-load-section">
+            <div class="player-id-row">
+              <input
+                type="text"
+                id="employee-id-input"
+                class="player-id-input"
+                placeholder="Enter Employee ID"
+                autocomplete="off"
+              />
+              <button id="load-player-btn" class="load-btn">
+                🔍 Load Player
+              </button>
+            </div>
+            <p id="player-load-error" class="error-text"></p>
+          </div>
+
+          <!-- Player Card -->
           <div class="player-card">
-            <!-- Left Side: Player Image and Name -->
             <div class="player-info">
               <img id="player-image" src="" alt="Player Image" />
-              <!-- <h2 id="player-name">-</h2> -->
-              <!-- <h4 id="player-role">None</h4> -->
               <br />
             </div>
-
-            <!-- Right Side: Player Stats -->
             <div class="stats-section">
               <h2 id="player-name">-</h2>
-              <h4 id="player-role">None</h4>
-              <!-- <h3>📊 Player Statistics</h3> -->
+              <h4 id="player-role"></h4>
               <div class="stat-item base-price">
                 <p><strong>Base Price</strong></p>
-                <p class="some-stat" id="base-price">5 Lakhs</p>
+                <p class="some-stat" id="base-price">5 L</p>
               </div>
-              
             </div>
           </div>
+
+          <!-- Stats Grid -->
           <div class="stats-grid">
             <div class="stat-item">
               <p><strong>🏏 Rank</strong></p>
-              <p class="some-stat" id="batting-rank">10</p>
+              <p class="some-stat" id="batting-rank">N/A</p>
             </div>
             <div class="stat-item">
               <p><strong>⚾ Rank</strong></p>
               <p class="some-stat" id="bowling-rank">N/A</p>
             </div>
             <div class="stat-item">
-              <p><strong>🏏 Innings </strong></p>
+              <p><strong>🏏 Innings</strong></p>
               <p class="some-stat" id="innings-batting">N/A</p>
             </div>
             <div class="stat-item">
@@ -117,41 +138,47 @@
             </div>
             <div class="stat-item">
               <p><strong>⚾ Economy</strong></p>
-              <p class="some-stat" id="economy">10</p>
+              <p class="some-stat" id="economy">N/A</p>
             </div>
           </div>
 
-          <!-- Search Field for Employee ID -->
+          <!-- Assign / Skip Panel (hidden until player is loaded) -->
+          <div id="assign-panel" class="assign-panel" style="display: none">
+            <div class="assign-row">
+              <select id="team-select" class="team-select">
+                <option value="">-- Select Team --</option>
+              </select>
+              <input
+                type="number"
+                id="bid-price-input"
+                class="bid-price-input"
+                placeholder="Price (Cr)  e.g. 0.50"
+                step="0.05"
+                min="0"
+              />
+            </div>
+            <div class="assign-actions">
+              <button id="assign-btn" class="assign-btn">
+                ✅ Assign to Team
+              </button>
+              <button id="skip-btn" class="skip-btn">⏭ Skip (Unsold)</button>
+            </div>
+            <p id="assign-error" class="error-text"></p>
+          </div>
         </div>
+        <!-- end auction-container -->
 
+        <!-- Right Teams Panel -->
         <div class="teams-list">
-          <h3>👑 Teams & Budgets</h3>
-          <ul>
-            <!-- Team 7 to Team 12 -->
-            <li class="team-li">
-              <div class="team-details"><span id="team-7" /></div>
-              <div class="team-details"><span id="team-8" /></div>
-            </li>
-            <li class="team-li">
-              <div class="team-details"><span id="team-9" /></div>
-              <div class="team-details"><span id="team-10" /></div>
-            </li>
-            <li class="team-li">
-              <div class="team-details"><span id="team-11" /></div>
-              <div class="team-details"><span id="team-12" /></div>
-            </li>
+          <h3>👑 Teams &amp; Budgets</h3>
+          <ul id="teams-right">
+            <!-- Dynamically populated by script.js -->
           </ul>
         </div>
       </div>
     </div>
+
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <script src="script.js"></script>
   </body>
 </html>
-
-<!-- current team players
-
-pending Budgets
-
-amount that can be bid on a player
- -->

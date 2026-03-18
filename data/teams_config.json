@@ -1,0 +1,74 @@
+[
+  {
+    "id": 1,
+    "name": "Blue Strikers",
+    "captainName": "Jainesh Bhatt",
+    "captainEmployeeId": ""
+  },
+  {
+    "id": 2,
+    "name": "Victory Warriors",
+    "captainName": "Darshan Patel",
+    "captainEmployeeId": ""
+  },
+  {
+    "id": 3,
+    "name": "Rising Crestiors",
+    "captainName": "Mahipal Rajpurohit",
+    "captainEmployeeId": ""
+  },
+  {
+    "id": 4,
+    "name": "Boundary Blaster",
+    "captainName": "Nikunj Ladva",
+    "captainEmployeeId": ""
+  },
+  {
+    "id": 5,
+    "name": "Power Hitters",
+    "captainName": "Shani Shah",
+    "captainEmployeeId": ""
+  },
+  {
+    "id": 6,
+    "name": "Thala Super Kings",
+    "captainName": "Naitik Parmar",
+    "captainEmployeeId": ""
+  },
+  {
+    "id": 7,
+    "name": "Skyline Smashers",
+    "captainName": "Nikhil Patel",
+    "captainEmployeeId": ""
+  },
+  {
+    "id": 8,
+    "name": "The Game Changers",
+    "captainName": "Parth Chauhan",
+    "captainEmployeeId": ""
+  },
+  {
+    "id": 9,
+    "name": "Turf Titans",
+    "captainName": "Shivaraj Patil",
+    "captainEmployeeId": ""
+  },
+  {
+    "id": 10,
+    "name": "Crest Paltan",
+    "captainName": "Ishwar Khairnar",
+    "captainEmployeeId": ""
+  },
+  {
+    "id": 11,
+    "name": "Strike Force",
+    "captainName": "Ashish Maharana",
+    "captainEmployeeId": ""
+  },
+  {
+    "id": 12,
+    "name": "The Dominators",
+    "captainName": "Asif Ahmed",
+    "captainEmployeeId": ""
+  }
+]

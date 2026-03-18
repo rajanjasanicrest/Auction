@@ -1,265 +1,487 @@
-const employeeId = "239";
-const basePrice = "10";
-const isIcon = true;
+// ============================================================
+// AUCTION CONFIG — Edit these values before each tournament
+// ============================================================
+const TEAM_BALANCE = 20000000; // 2 Crore per team
+const BASE_AMOUNT = 500000; // 5 Lakhs base for every player
+const TOTAL_TEAM_PLAYERS = 8; // Max players per team (including captain)
 
-// TEAMS DATA
-const COLUMNS_PER_TEAM = 3;
-const TEAM_BALANCE = 20000000;
-const BASE_AMOUNT = 500000;
-let ICON_BASE_AMOUNT = 3000000;
-const ICON_BID_AMOUNT = 200000;
-const TOTAL_TEAM_PLAYERS = 9;
-const TOTAL_ICON_PLAYERS = 12;
-let remainingIconPlayers = 12;
+// ============================================================
+// CONSTANTS
+// ============================================================
+const LS_KEY = "auction_teams_state";
 
-// Protected Code (Not to touch while auction is ON)
+// ============================================================
+// UTILITIES
+// ============================================================
+function formatAmount(amount) {
+  if (amount === null || amount === undefined || isNaN(amount)) return "-";
+  if (amount >= 10000000) return `${(amount / 10000000).toFixed(2)} Cr`;
+  return `${Math.floor(amount / 100000)} L`;
+}
+
+// Price input: user types in Crore decimal form (e.g. 0.50 = 50L, 1.05 = 1.05Cr)
+function parsePriceInput(value) {
+  const crores = parseFloat(value);
+  if (isNaN(crores) || crores <= 0) return null;
+  return Math.round(crores * 10000000); // convert to paise-equivalent integer
+}
+
+// ============================================================
+// PLAYERS DATA (from Excel)
+// ============================================================
+let allPlayers = {}; // keyed by employeeId string
+
 async function loadPlayersData() {
   try {
     const response = await fetch("data/players_data.xlsx");
     const arrayBuffer = await response.arrayBuffer();
     const data = new Uint8Array(arrayBuffer);
-
-    // Read the Excel file
     const workbook = XLSX.read(data, { type: "array" });
     const worksheet = workbook.Sheets[workbook.SheetNames[0]];
-
-    // Convert to JSON
     const rawData = XLSX.utils.sheet_to_json(worksheet);
 
-    // Process and return player data indexed by Employee ID
-    const playersData = {};
+    const playersMap = {};
     rawData.forEach((player) => {
-      playersData[player["Employee ID"]] = {
-        employeeId: player["Employee ID"],
-        name: player["Name"],
-        image: player["Image"],
-        role: player["Role"],
-        battingRank: player["Batting Rank"],
-        bowlingRank: player["Bowling Rank"],
-        inningsBatting: player["Innings Batting"],
-        inningsBowling: player["Innings Bowling"],
-        strikeRate: player["Strike Rate"],
-        runs: player["Runs"],
-        wickets: player["Wickets"],
-        Economy: player["Economy"],
-        basePrice: player["Base Price"],
-        isIcon: player["Base Price"] == 5 ? true : false,
+      const id = String(player["Employee ID"]);
+      playersMap[id] = {
+        employeeId: id,
+        name: player["Name"] || "",
+        image: player["Image"] || "",
+        role: player["Role"] || "",
+        battingRank: player["Batting Rank"] ?? null,
+        bowlingRank: player["Bowling Rank"] ?? null,
+        inningsBatting: player["Innings Batting"] ?? null,
+        inningsBowling: player["Innings Bowling"] ?? null,
+        strikeRate: player["Strike Rate"] ?? null,
+        runs: player["Runs"] ?? null,
+        wickets: player["Wickets"] ?? null,
+        economy: player["Economy"] ?? null,
       };
     });
-    return playersData;
+    return playersMap;
   } catch (error) {
     console.error("Error loading players data:", error);
     return {};
   }
 }
 
+// ============================================================
+// TEAMS STATE — localStorage
+// ============================================================
+async function loadTeamsConfig() {
+  try {
+    const res = await fetch("data/teams_config.json");
+    return await res.json();
+  } catch (e) {
+    console.error("Error loading teams config:", e);
+    return [];
+  }
+}
+
+function loadTeamsState() {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveTeamsState(state) {
+  localStorage.setItem(LS_KEY, JSON.stringify(state));
+}
+
+/**
+ * Initialize teams state from localStorage or seed from config.
+ * Each team object:
+ * {
+ *   id, name, captainName, captainEmployeeId,
+ *   players: [{ employeeId, name, price }],  // bought players (not captain)
+ * }
+ */
+async function initTeamsState() {
+  const existing = loadTeamsState();
+  if (existing && Array.isArray(existing) && existing.length > 0) {
+    return existing;
+  }
+  // Seed from config
+  const config = await loadTeamsConfig();
+  const state = config.map((t) => ({
+    id: t.id,
+    name: t.name,
+    captainName: t.captainName,
+    captainEmployeeId: String(t.captainEmployeeId || ""),
+    players: [],
+  }));
+  saveTeamsState(state);
+  return state;
+}
+
+// ============================================================
+// TEAM HELPERS
+// ============================================================
+let teamsState = [];
+
+function getTeamSize(team) {
+  return 1 + team.players.length; // 1 for captain
+}
+
+function getTeamUsedBalance(team) {
+  return team.players.reduce((acc, p) => acc + (p.price || 0), 0);
+}
+
+function getTeamPendingBalance(team) {
+  return TEAM_BALANCE - getTeamUsedBalance(team);
+}
+
+function getTeamRemainingSlots(team) {
+  return TOTAL_TEAM_PLAYERS - getTeamSize(team);
+}
+
+function getTeamMaxBid(team) {
+  const pending = getTeamPendingBalance(team);
+  const remainingSlots = getTeamRemainingSlots(team);
+  if (remainingSlots <= 0 || pending <= 0) return 0;
+  // Reserve BASE_AMOUNT for each remaining slot (except current one being bid on)
+  const reserve = (remainingSlots - 1) * BASE_AMOUNT;
+  return Math.max(0, pending - reserve);
+}
+
+/**
+ * Returns teams that still have at least 1 slot remaining.
+ */
+function getAvailableTeams() {
+  return teamsState.filter((t) => getTeamRemainingSlots(t) > 0);
+}
+
+// ============================================================
+// CURRENT PLAYER STATE
+// ============================================================
+let currentPlayer = null;
+
+// ============================================================
+// DISPLAY PLAYER
+// ============================================================
 function displayPlayer(player) {
-  // document.getElementById("player-id").textContent = player.employeeId;
   document.getElementById("player-name").textContent = player.name;
   document.getElementById("player-role").textContent = player.role;
-  document.getElementById("base-price").textContent = isIcon
-    ? ICON_BASE_AMOUNT
-    : `${player["basePrice"] + " L"}`;
-  document.getElementById("batting-rank").textContent = player.battingRank;
-  document.getElementById("bowling-rank").textContent = player.bowlingRank;
+  document.getElementById("base-price").textContent = formatAmount(BASE_AMOUNT);
+  document.getElementById("batting-rank").textContent =
+    player.battingRank ?? "N/A";
+  document.getElementById("bowling-rank").textContent =
+    player.bowlingRank ?? "N/A";
   document.getElementById("innings-batting").textContent =
-    player.inningsBatting;
+    player.inningsBatting ?? "N/A";
   document.getElementById("innings-bowling").textContent =
-    player.inningsBowling;
-  document.getElementById("strike-rate").textContent = player.strikeRate;
-  document.getElementById("runs").textContent = player.runs;
-  document.getElementById("wickets").textContent = player.wickets;
-  document.getElementById("economy").textContent = player.Economy;
-  document
-    .getElementById("player-image")
-    .setAttribute("src", `./data/${player.image}`);
-}
+    player.inningsBowling ?? "N/A";
+  document.getElementById("strike-rate").textContent =
+    player.strikeRate ?? "N/A";
+  document.getElementById("runs").textContent = player.runs ?? "N/A";
+  document.getElementById("wickets").textContent = player.wickets ?? "N/A";
+  document.getElementById("economy").textContent = player.economy ?? "N/A";
 
-let players = {};
-
-async function initializePlayers() {
-  players = await loadPlayersData();
-
-  // Set a default Employee ID to fetch on page load
-
-  // Fetch and display player details for the default Employee ID
-  fetchPlayerById(employeeId);
-}
-
-document.addEventListener("DOMContentLoaded", initializePlayers);
-
-async function fetchPlayerById(employeeId) {
-  if (players[employeeId]) {
-    displayPlayer(players[employeeId]);
+  const img = document.getElementById("player-image");
+  if (player.image) {
+    img.setAttribute("src", `./data/${player.image}`);
+    img.style.display = "block";
   } else {
-    console.error("Player not found for Employee ID:", employeeId);
+    img.style.display = "none";
+  }
+
+  // Show assign/skip panel
+  showAssignPanel();
+}
+
+function clearPlayerCard() {
+  document.getElementById("player-name").textContent = "-";
+  document.getElementById("player-role").textContent = "";
+  document.getElementById("base-price").textContent = formatAmount(BASE_AMOUNT);
+  document.getElementById("batting-rank").textContent = "N/A";
+  document.getElementById("bowling-rank").textContent = "N/A";
+  document.getElementById("innings-batting").textContent = "N/A";
+  document.getElementById("innings-bowling").textContent = "N/A";
+  document.getElementById("strike-rate").textContent = "N/A";
+  document.getElementById("runs").textContent = "N/A";
+  document.getElementById("wickets").textContent = "N/A";
+  document.getElementById("economy").textContent = "N/A";
+  document.getElementById("player-image").setAttribute("src", "");
+  document.getElementById("employee-id-input").value = "";
+  currentPlayer = null;
+  hideAssignPanel();
+}
+
+// ============================================================
+// LOAD PLAYER BY ID (UI triggered)
+// ============================================================
+function handleLoadPlayer() {
+  const input = document.getElementById("employee-id-input");
+  const empId = input.value.trim();
+  const errorEl = document.getElementById("player-load-error");
+
+  if (!empId) {
+    showError(errorEl, "Please enter an Employee ID.");
+    return;
+  }
+
+  const player = allPlayers[empId];
+  if (!player) {
+    showError(errorEl, `No player found with ID: ${empId}`);
+    return;
+  }
+
+  errorEl.textContent = "";
+  currentPlayer = player;
+  displayPlayer(player);
+}
+
+// ============================================================
+// ASSIGN / SKIP PANEL
+// ============================================================
+function showAssignPanel() {
+  const panel = document.getElementById("assign-panel");
+  panel.style.display = "block";
+  populateTeamDropdown();
+  document.getElementById("bid-price-input").value = "";
+  document.getElementById("assign-error").textContent = "";
+}
+
+function hideAssignPanel() {
+  document.getElementById("assign-panel").style.display = "none";
+}
+
+function populateTeamDropdown() {
+  const select = document.getElementById("team-select");
+  select.innerHTML = '<option value="">-- Select Team --</option>';
+  const available = getAvailableTeams();
+  available.forEach((team) => {
+    const opt = document.createElement("option");
+    opt.value = team.id;
+    opt.textContent = `${team.name} (${getTeamRemainingSlots(team)} slots | ${formatAmount(getTeamPendingBalance(team))} left | Max: ${formatAmount(getTeamMaxBid(team))})`;
+    select.appendChild(opt);
+  });
+
+  if (available.length === 0) {
+    const opt = document.createElement("option");
+    opt.disabled = true;
+    opt.textContent = "All teams are full";
+    select.appendChild(opt);
   }
 }
 
-// Event listener for the "Next Player" button
-// document.getElementById("next-player-btn").addEventListener("click", () => {
-//   currentPlayerIndex = (currentPlayerIndex + 1) % players.length; // Loop back to the first player
-//   displayPlayer(players[currentPlayerIndex]);
-// });
+function handleAssign() {
+  const errorEl = document.getElementById("assign-error");
+  const teamId = parseInt(document.getElementById("team-select").value);
+  const priceRaw = document.getElementById("bid-price-input").value.trim();
 
-async function loadTeamsData() {
-  try {
-    const response = await fetch("data/TeamsData.xlsx");
-    const arrayBuffer = await response.arrayBuffer();
-    const data = new Uint8Array(arrayBuffer);
+  if (!currentPlayer) {
+    showError(errorEl, "No player loaded.");
+    return;
+  }
+  if (!teamId) {
+    showError(errorEl, "Please select a team.");
+    return;
+  }
+  const price = parsePriceInput(priceRaw);
+  if (price === null) {
+    showError(
+      errorEl,
+      "Enter a valid price (e.g. 0.50 for 50L, 1.05 for 1.05 Cr).",
+    );
+    return;
+  }
 
-    // Read the Excel file
-    const workbook = XLSX.read(data, { type: "array" });
-    const worksheet = workbook.Sheets[workbook.SheetNames[0]];
+  const team = teamsState.find((t) => t.id === teamId);
+  if (!team) {
+    showError(errorEl, "Team not found.");
+    return;
+  }
+  if (getTeamRemainingSlots(team) <= 0) {
+    showError(errorEl, `${team.name} has no remaining slots.`);
+    return;
+  }
+  if (price > getTeamPendingBalance(team)) {
+    showError(errorEl, `${team.name} doesn't have enough budget.`);
+    return;
+  }
 
-    // Convert to JSON
-    const rawData = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+  const confirmed = confirm(
+    `Assign ${currentPlayer.name} to ${team.name} for ${formatAmount(price)}?\n\nThis action cannot be undone.`,
+  );
+  if (!confirmed) return;
 
-    // Process the data
-    const teams = [];
+  // Assign
+  team.players.push({
+    employeeId: currentPlayer.employeeId,
+    name: currentPlayer.name,
+    price: price,
+  });
 
-    // Get number of teams (ceiling of total columns / 3)
-    const numTeams = Math.ceil(rawData[0].length / COLUMNS_PER_TEAM);
+  saveTeamsState(teamsState);
+  renderTeamsData();
+  clearPlayerCard();
+  errorEl.textContent = "";
+}
 
-    for (let teamIndex = 0; teamIndex < numTeams; teamIndex++) {
-      const startCol = teamIndex * COLUMNS_PER_TEAM;
-      // Get team name from the first row, first column of each 3-column section
-      const teamName = rawData[0][startCol] || "Unknown Team";
+function handleSkip() {
+  if (!currentPlayer) return;
+  const confirmed = confirm(
+    `Skip ${currentPlayer.name}? They can be re-entered later.`,
+  );
+  if (!confirmed) return;
+  clearPlayerCard();
+}
 
-      const players = [];
-      let hasIconPlayer = false;
+// ============================================================
+// RENDER TEAMS
+// ============================================================
+function renderTeamsData() {
+  const leftContainer = document.getElementById("teams-left");
+  const rightContainer = document.getElementById("teams-right");
+  leftContainer.innerHTML = "";
+  rightContainer.innerHTML = "";
 
-      // Start from row 2 (skip header and column titles)
-      for (let row = 2; row < rawData.length; row++) {
-        // Check if we have both name and price in this row
-        if (rawData[row][startCol + 1] && rawData[row][startCol + 2]) {
-          if (
-            rawData[row][startCol + 1].includes("(I)") ||
-            rawData[row][startCol + 1].includes("(i)")
-          ) {
-            remainingIconPlayers--;
-            ICON_BASE_AMOUNT += ICON_BID_AMOUNT;
-            hasIconPlayer = true;
-          }
+  const half = Math.ceil(teamsState.length / 2);
+  const leftTeams = teamsState.slice(0, half);
+  const rightTeams = teamsState.slice(half);
 
-          console.log("🌟 ~ remainingIconPlayers: \n", remainingIconPlayers);
+  function createTeamDetailsHTML(team) {
+    if (!team)
+      return `<div class="team-details" style="visibility:hidden"></div>`;
+    const pendingBalance = getTeamPendingBalance(team);
+    const currentSize = getTeamSize(team);
+    const maxBid = getTeamMaxBid(team);
 
-          players.push({
-            index: rawData[row][startCol] || players.length + 1,
-            name: rawData[row][startCol + 1],
-            price: rawData[row][startCol + 2],
-          });
-        }
-      }
-      teams.push({
-        team: rawData?.[2]?.[startCol + 1] || teamName,
-        players: players,
-        hasIconPlayer,
-      });
-    }
+    return `
+      <div class="team-details" id="team-${team.id}">
+        <strong>${team.name}</strong>
+        <div class="team-info">
+          <div>
+            <div>Size :</div>
+            <div class='team-stats-font'><b>${currentSize}</b></div>
+          </div>
+          <div>
+            <div>Budget:</div>
+            <div class='team-stats-font'><b>${formatAmount(pendingBalance)}</b></div>
+          </div>
+          <div>
+            <div>Max Bid:</div>
+            <div class='team-stats-font'><b>${getTeamRemainingSlots(team) > 0 ? formatAmount(maxBid) : "-"}</b></div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
 
-    if (isIcon) {
-      document.getElementById("base-price").textContent =
-        ICON_BASE_AMOUNT >= 10000000
-          ? `${(ICON_BASE_AMOUNT / 10000000).toFixed(2)} Cr`
-          : `${Math.floor(ICON_BASE_AMOUNT / 100000)} L`;
-    }
+  // Render left column teams in pairs
+  for (let i = 0; i < leftTeams.length; i += 2) {
+    const li = document.createElement("li");
+    li.className = "team-li";
+    li.innerHTML =
+      createTeamDetailsHTML(leftTeams[i]) +
+      createTeamDetailsHTML(leftTeams[i + 1]);
+    leftContainer.appendChild(li);
+  }
 
-    return teams;
-  } catch (error) {
-    console.error("Error loading teams data:", error);
-    return [];
+  // Render right column teams in pairs
+  for (let i = 0; i < rightTeams.length; i += 2) {
+    const li = document.createElement("li");
+    li.className = "team-li";
+    li.innerHTML =
+      createTeamDetailsHTML(rightTeams[i]) +
+      createTeamDetailsHTML(rightTeams[i + 1]);
+    rightContainer.appendChild(li);
   }
 }
 
-function renderTeamsData(teamsData) {
-  try {
-    teamsData.forEach((teamData, index) => {
-      const { team, players, hasIconPlayer = false } = teamData;
+// ============================================================
+// EXPORT DATA
+// ============================================================
+function exportData() {
+  const data = {
+    exportedAt: new Date().toISOString(),
+    config: {
+      teamBalance: TEAM_BALANCE,
+      baseAmount: BASE_AMOUNT,
+      totalTeamPlayers: TOTAL_TEAM_PLAYERS,
+    },
+    teams: teamsState.map((team) => ({
+      id: team.id,
+      name: team.name,
+      captain: team.captainName,
+      captainEmployeeId: team.captainEmployeeId,
+      players: team.players,
+      totalSize: getTeamSize(team),
+      usedBalance: getTeamUsedBalance(team),
+      remainingBalance: getTeamPendingBalance(team),
+      remainingSlots: getTeamRemainingSlots(team),
+    })),
+  };
 
-      const currentPlayers = players.length + 1; // +1 for the captain
-      const usedBalance = players.reduce(
-        (acc, player) => acc + Number(player.price) * 10000000,
-        0
-      );
-
-      const pendingBalance = TEAM_BALANCE - usedBalance;
-      const minBalanceNeeded =
-        hasIconPlayer || isIcon
-          ? (TOTAL_TEAM_PLAYERS - currentPlayers - 1) * BASE_AMOUNT
-          : (TOTAL_TEAM_PLAYERS - currentPlayers - 2) * BASE_AMOUNT +
-            (ICON_BASE_AMOUNT + (remainingIconPlayers - 1) * ICON_BID_AMOUNT);
-
-      console.log("team", team, ": minBalanceNeeded: ", minBalanceNeeded);
-      console.log(TOTAL_TEAM_PLAYERS - currentPlayers - 2, BASE_AMOUNT);
-      console.log(
-        (remainingIconPlayers - 1) * ICON_BID_AMOUNT,
-        ICON_BASE_AMOUNT
-      );
-      const maxSpendingLimitForCurrentPlayer =
-        pendingBalance > 0 ? pendingBalance - minBalanceNeeded : 0;
-      console.log(pendingBalance, maxSpendingLimitForCurrentPlayer);
-
-      document.getElementById(
-        `team-${index + 1}`
-      ).innerHTML = `<strong>${team}</strong>
-                  <div class="team-info">
-                      
-                    <div>
-                      <div>
-                        Size :
-                      </div>
-                      <div class='team-stats-font'>
-                        <b>${currentPlayers}</b>
-                      </div>
-
-                    </div>
-                    
-                    <div>
-                      <div>
-                        Budget: 
-                      </div>
-                      <div class='team-stats-font'>
-                        <b>${
-                          pendingBalance >= 10000000
-                            ? `${(pendingBalance / 10000000).toFixed(2)} Cr`
-                            : `${Math.floor(pendingBalance / 100000)} L`
-                        }</b>
-                      </div>                      
-                    </div>
-                      
-                    <div>
-                      <div>
-                        Max Bid: 
-                      </div>
-                      <div class='team-stats-font'>
-                          <b>
-                        ${
-                          isIcon && hasIconPlayer
-                            ? "-"
-                            : maxSpendingLimitForCurrentPlayer >= 10000000
-                            ? `${(
-                                maxSpendingLimitForCurrentPlayer / 10000000
-                              ).toFixed(2)} Cr`
-                            : `${Math.floor(
-                                maxSpendingLimitForCurrentPlayer / 100000
-                              )} L`
-                        }</b>
-                      </div>                
-                    </div>
-                  </div>`;
-    });
-  } catch (error) {
-    console.error("Error loading teams data:", error);
-    return [];
-  }
+  const blob = new Blob([JSON.stringify(data, null, 2)], {
+    type: "application/json",
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `auction_data_${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
 }
 
-// Load teams data when page loads
+// ============================================================
+// RESET (for testing / new auction)
+// ============================================================
+function resetAuction() {
+  const confirmed = confirm(
+    "⚠️ RESET ALL TEAM DATA?\n\nThis will clear all assigned players and reset all team budgets. This cannot be undone.",
+  );
+  if (!confirmed) return;
+  localStorage.removeItem(LS_KEY);
+  location.reload();
+}
 
+// ============================================================
+// HELPERS
+// ============================================================
+function showError(el, msg) {
+  el.textContent = msg;
+  setTimeout(() => {
+    if (el.textContent === msg) el.textContent = "";
+  }, 4000);
+}
+
+// ============================================================
+// INIT
+// ============================================================
 document.addEventListener("DOMContentLoaded", async () => {
-  const teamsData = await loadTeamsData();
-  console.log("Teams Data:", teamsData);
+  // Load players
+  allPlayers = await loadPlayersData();
 
-  renderTeamsData(teamsData);
+  // Load/init teams state
+  teamsState = await initTeamsState();
+
+  // Render teams panels
+  renderTeamsData();
+
+  // Wire up player load button
+  document
+    .getElementById("load-player-btn")
+    .addEventListener("click", handleLoadPlayer);
+  document
+    .getElementById("employee-id-input")
+    .addEventListener("keydown", (e) => {
+      if (e.key === "Enter") handleLoadPlayer();
+    });
+
+  // Wire up assign / skip
+  document.getElementById("assign-btn").addEventListener("click", handleAssign);
+  document.getElementById("skip-btn").addEventListener("click", handleSkip);
+
+  // Wire up export
+  document.getElementById("export-btn").addEventListener("click", exportData);
+
+  // Wire up reset
+  document.getElementById("reset-btn").addEventListener("click", resetAuction);
 });
