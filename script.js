@@ -9,6 +9,8 @@ const TOTAL_TEAM_PLAYERS = 8; // Max players per team (including captain)
 // CONSTANTS
 // ============================================================
 const LS_KEY = "auction_teams_state";
+const LS_TEAMS_CONFIG = "auction_teams_config";
+const LS_PLAYERS_DATA = "auction_players_data";
 
 // ============================================================
 // UTILITIES
@@ -27,41 +29,135 @@ function parsePriceInput(value) {
 }
 
 // ============================================================
-// PLAYERS DATA (from Excel)
+// PLAYERS DATA (from user-uploaded Excel)
 // ============================================================
 let allPlayers = {}; // keyed by employeeId string
+let playersLoaded = false;
+let teamsLoaded = false;
+let teamsConfigData = [];
 
-async function loadPlayersData() {
-  try {
-    const response = await fetch("data/players_data.xlsx");
-    const arrayBuffer = await response.arrayBuffer();
-    const data = new Uint8Array(arrayBuffer);
-    const workbook = XLSX.read(data, { type: "array" });
-    const worksheet = workbook.Sheets[workbook.SheetNames[0]];
-    const rawData = XLSX.utils.sheet_to_json(worksheet);
+function buildPlayersMap(rawData) {
+  if (!rawData || rawData.length === 0) {
+    throw new Error("Excel file is empty.");
+  }
 
-    const playersMap = {};
-    rawData.forEach((player) => {
-      const id = String(player["Employee ID"]);
-      playersMap[id] = {
-        employeeId: id,
-        name: player["Name"] || "",
-        image: player["Image"] || "",
-        role: player["Role"] || "",
-        battingRank: player["Batting Rank"] ?? null,
-        bowlingRank: player["Bowling Rank"] ?? null,
-        inningsBatting: player["Innings Batting"] ?? null,
-        inningsBowling: player["Innings Bowling"] ?? null,
-        strikeRate: player["Strike Rate"] ?? null,
-        runs: player["Runs"] ?? null,
-        wickets: player["Wickets"] ?? null,
-        economy: player["Economy"] ?? null,
-      };
-    });
-    return playersMap;
-  } catch (error) {
-    console.error("Error loading players data:", error);
-    return {};
+  const requiredColumns = ["Employee ID", "Name"];
+  const keys = Object.keys(rawData[0] || {});
+  const missing = requiredColumns.filter((k) => !keys.includes(k));
+  if (missing.length > 0) {
+    throw new Error(
+      `Missing required columns: ${missing.join(", ")}. Please upload the same format file.`,
+    );
+  }
+
+  const playersMap = {};
+  rawData.forEach((player) => {
+    const rawId = player["Employee ID"];
+    if (rawId === undefined || rawId === null || String(rawId).trim() === "") {
+      return;
+    }
+    const id = String(rawId).trim();
+    playersMap[id] = {
+      employeeId: id,
+      name: player["Name"] || "",
+      image: player["Image"] || "",
+      role: player["Role"] || "",
+      battingRank: player["Batting Rank"] ?? null,
+      bowlingRank: player["Bowling Rank"] ?? null,
+      inningsBatting: player["Innings Batting"] ?? null,
+      inningsBowling: player["Innings Bowling"] ?? null,
+      strikeRate: player["Strike Rate"] ?? null,
+      runs: player["Runs"] ?? null,
+      wickets: player["Wickets"] ?? null,
+      economy: player["Economy"] ?? null,
+    };
+  });
+
+  return playersMap;
+}
+
+function buildTeamsConfig(rawData) {
+  if (!rawData || rawData.length === 0) {
+    throw new Error("Excel file is empty.");
+  }
+
+  const requiredColumns = [
+    "id",
+    "name",
+    "captainName",
+    "captainEmployeeId",
+  ];
+  const keys = Object.keys(rawData[0] || {});
+  const missing = requiredColumns.filter((k) => !keys.includes(k));
+  if (missing.length > 0) {
+    throw new Error(
+      `Missing required columns: ${missing.join(", ")}. Please upload the same format file.`,
+    );
+  }
+
+  return rawData.map((row) => ({
+    id: Number(row.id),
+    name: row.name || "",
+    captainName: row.captainName || "",
+    captainEmployeeId: String(row.captainEmployeeId || ""),
+  }));
+}
+
+async function loadPlayersFromFile(file) {
+  const arrayBuffer = await file.arrayBuffer();
+  const data = new Uint8Array(arrayBuffer);
+  const workbook = XLSX.read(data, { type: "array" });
+  const firstSheet = workbook.SheetNames[0];
+  if (!firstSheet) {
+    throw new Error("No sheets found in the Excel file.");
+  }
+  const worksheet = workbook.Sheets[firstSheet];
+  const rawData = XLSX.utils.sheet_to_json(worksheet);
+  return buildPlayersMap(rawData);
+}
+
+async function loadTeamsFromFile(file) {
+  const arrayBuffer = await file.arrayBuffer();
+  const data = new Uint8Array(arrayBuffer);
+  const workbook = XLSX.read(data, { type: "array" });
+  const firstSheet = workbook.SheetNames[0];
+  if (!firstSheet) {
+    throw new Error("No sheets found in the Excel file.");
+  }
+  const worksheet = workbook.Sheets[firstSheet];
+  const rawData = XLSX.utils.sheet_to_json(worksheet);
+  return buildTeamsConfig(rawData);
+}
+
+function setPlayersUiEnabled(enabled) {
+  const input = document.getElementById("employee-id-input");
+  const loadBtn = document.getElementById("load-player-btn");
+  input.disabled = !enabled;
+  loadBtn.disabled = !enabled;
+  input.placeholder = enabled ? "Enter Employee ID" : "Upload Excel to start";
+}
+
+function setPlayersUploadEnabled(enabled) {
+  const input = document.getElementById("players-file-input");
+  const btn = document.getElementById("load-players-btn");
+  input.disabled = !enabled;
+  btn.disabled = !enabled;
+}
+
+function setTeamsUploadEnabled(enabled) {
+  const input = document.getElementById("teams-file-input");
+  const btn = document.getElementById("load-teams-btn");
+  input.disabled = !enabled;
+  btn.disabled = !enabled;
+}
+
+function setExcelModalVisible(visible) {
+  const modal = document.getElementById("excel-modal");
+  if (!modal) return;
+  if (visible) {
+    modal.classList.remove("hidden");
+  } else {
+    modal.classList.add("hidden");
   }
 }
 
@@ -69,13 +165,7 @@ async function loadPlayersData() {
 // TEAMS STATE — localStorage
 // ============================================================
 async function loadTeamsConfig() {
-  try {
-    const res = await fetch("data/teams_config.json");
-    return await res.json();
-  } catch (e) {
-    console.error("Error loading teams config:", e);
-    return [];
-  }
+  return teamsConfigData;
 }
 
 function loadTeamsState() {
@@ -85,6 +175,19 @@ function loadTeamsState() {
   } catch {
     return null;
   }
+}
+
+function loadStoredJson(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function storeJson(key, data) {
+  localStorage.setItem(key, JSON.stringify(data));
 }
 
 function saveTeamsState(state) {
@@ -100,6 +203,9 @@ function saveTeamsState(state) {
  * }
  */
 async function initTeamsState() {
+  if (!teamsLoaded) {
+    return [];
+  }
   const existing = loadTeamsState();
   if (existing && Array.isArray(existing) && existing.length > 0) {
     return existing;
@@ -167,18 +273,18 @@ function displayPlayer(player) {
   document.getElementById("player-role").textContent = player.role;
   document.getElementById("base-price").textContent = formatAmount(BASE_AMOUNT);
   document.getElementById("batting-rank").textContent =
-    player.battingRank ?? "N/A";
+    player.battingRank ?? "--";
   document.getElementById("bowling-rank").textContent =
-    player.bowlingRank ?? "N/A";
+    player.bowlingRank ?? "--";
   document.getElementById("innings-batting").textContent =
-    player.inningsBatting ?? "N/A";
+    player.inningsBatting ?? "--";
   document.getElementById("innings-bowling").textContent =
-    player.inningsBowling ?? "N/A";
+    player.inningsBowling ?? "--";
   document.getElementById("strike-rate").textContent =
-    player.strikeRate ?? "N/A";
-  document.getElementById("runs").textContent = player.runs ?? "N/A";
-  document.getElementById("wickets").textContent = player.wickets ?? "N/A";
-  document.getElementById("economy").textContent = player.economy ?? "N/A";
+    player.strikeRate ?? "--";
+  document.getElementById("runs").textContent = player.runs ?? "--";
+  document.getElementById("wickets").textContent = player.wickets ?? "--";
+  document.getElementById("economy").textContent = player.economy ?? "--";
 
   const img = document.getElementById("player-image");
   if (player.image) {
@@ -196,14 +302,14 @@ function clearPlayerCard() {
   document.getElementById("player-name").textContent = "-";
   document.getElementById("player-role").textContent = "";
   document.getElementById("base-price").textContent = formatAmount(BASE_AMOUNT);
-  document.getElementById("batting-rank").textContent = "N/A";
-  document.getElementById("bowling-rank").textContent = "N/A";
-  document.getElementById("innings-batting").textContent = "N/A";
-  document.getElementById("innings-bowling").textContent = "N/A";
-  document.getElementById("strike-rate").textContent = "N/A";
-  document.getElementById("runs").textContent = "N/A";
-  document.getElementById("wickets").textContent = "N/A";
-  document.getElementById("economy").textContent = "N/A";
+  document.getElementById("batting-rank").textContent = "--";
+  document.getElementById("bowling-rank").textContent = "--";
+  document.getElementById("innings-batting").textContent = "--";
+  document.getElementById("innings-bowling").textContent = "--";
+  document.getElementById("strike-rate").textContent = "--";
+  document.getElementById("runs").textContent = "--";
+  document.getElementById("wickets").textContent = "--";
+  document.getElementById("economy").textContent = "--";
   document.getElementById("player-image").setAttribute("src", "");
   document.getElementById("employee-id-input").value = "";
   currentPlayer = null;
@@ -217,6 +323,11 @@ function handleLoadPlayer() {
   const input = document.getElementById("employee-id-input");
   const empId = input.value.trim();
   const errorEl = document.getElementById("player-load-error");
+
+  if (!playersLoaded) {
+    showError(errorEl, "Please upload the Excel file first.");
+    return;
+  }
 
   if (!empId) {
     showError(errorEl, "Please enter an Employee ID.");
@@ -439,6 +550,8 @@ function resetAuction() {
   );
   if (!confirmed) return;
   localStorage.removeItem(LS_KEY);
+  localStorage.removeItem(LS_TEAMS_CONFIG);
+  localStorage.removeItem(LS_PLAYERS_DATA);
   location.reload();
 }
 
@@ -452,18 +565,160 @@ function showError(el, msg) {
   }, 4000);
 }
 
+function setUploadStatus(elId, msg, isError = false) {
+  const el = document.getElementById(elId);
+  el.textContent = msg;
+  if (isError) {
+    el.classList.remove("info-text");
+    el.classList.add("error-text");
+  } else {
+    el.classList.remove("error-text");
+    el.classList.add("info-text");
+  }
+}
+
+function maybeCloseExcelModal() {
+  if (teamsLoaded && playersLoaded) {
+    setExcelModalVisible(false);
+  }
+}
+
+async function handleTeamsLoad() {
+  const fileInput = document.getElementById("teams-file-input");
+  const file = fileInput.files && fileInput.files[0];
+
+  if (!file) {
+    setUploadStatus("teams-upload-status", "Please choose an Excel file to upload.", true);
+    return;
+  }
+
+  setTeamsUploadEnabled(false);
+  setUploadStatus("teams-upload-status", "Loading team captains...");
+
+  try {
+    teamsConfigData = await loadTeamsFromFile(file);
+    teamsLoaded = true;
+    storeJson(LS_TEAMS_CONFIG, teamsConfigData);
+    setUploadStatus(
+      "teams-upload-status",
+      `Loaded ${teamsConfigData.length} teams from ${file.name}`,
+    );
+    setPlayersUploadEnabled(true);
+
+    teamsState = await initTeamsState();
+    renderTeamsData();
+
+    maybeCloseExcelModal();
+  } catch (error) {
+    console.error("Error loading teams Excel file:", error);
+    teamsConfigData = [];
+    teamsLoaded = false;
+    localStorage.removeItem(LS_TEAMS_CONFIG);
+    setTeamsUploadEnabled(true);
+    setUploadStatus(
+      "teams-upload-status",
+      error.message || "Failed to load team captains file.",
+      true,
+    );
+  }
+}
+
+async function handlePlayersLoad() {
+  const fileInput = document.getElementById("players-file-input");
+  const file = fileInput.files && fileInput.files[0];
+
+  if (!file) {
+    setUploadStatus(
+      "players-upload-status",
+      "Please choose an Excel file to upload.",
+      true,
+    );
+    return;
+  }
+
+  if (!teamsLoaded) {
+    setUploadStatus(
+      "players-upload-status",
+      "Please upload team captains first.",
+      true,
+    );
+    return;
+  }
+
+  setPlayersUiEnabled(false);
+  setPlayersUploadEnabled(false);
+  setUploadStatus("players-upload-status", "Loading players...");
+
+  try {
+    const playersMap = await loadPlayersFromFile(file);
+    allPlayers = playersMap;
+    playersLoaded = true;
+    storeJson(LS_PLAYERS_DATA, allPlayers);
+    clearPlayerCard();
+    setPlayersUiEnabled(true);
+    const count = Object.keys(allPlayers).length;
+    setUploadStatus(
+      "players-upload-status",
+      `Loaded ${count} players from ${file.name}`,
+    );
+    maybeCloseExcelModal();
+  } catch (error) {
+    console.error("Error loading players Excel file:", error);
+    allPlayers = {};
+    playersLoaded = false;
+    localStorage.removeItem(LS_PLAYERS_DATA);
+    setPlayersUiEnabled(false);
+    setPlayersUploadEnabled(true);
+    setUploadStatus(
+      "players-upload-status",
+      error.message || "Failed to load players file.",
+      true,
+    );
+  }
+}
+
 // ============================================================
 // INIT
 // ============================================================
 document.addEventListener("DOMContentLoaded", async () => {
-  // Load players
-  allPlayers = await loadPlayersData();
+  // Require Excel upload first
+  setPlayersUiEnabled(false);
+  setPlayersUploadEnabled(false);
+  setTeamsUploadEnabled(true);
+  setUploadStatus("teams-upload-status", "Upload team captains Excel.");
+  setUploadStatus("players-upload-status", "Upload players Excel after teams.");
+  setExcelModalVisible(true);
 
-  // Load/init teams state
-  teamsState = await initTeamsState();
+  // Restore from localStorage if available
+  const storedTeams = loadStoredJson(LS_TEAMS_CONFIG);
+  if (storedTeams && Array.isArray(storedTeams) && storedTeams.length > 0) {
+    teamsConfigData = storedTeams;
+    teamsLoaded = true;
+    setUploadStatus(
+      "teams-upload-status",
+      `Loaded ${teamsConfigData.length} teams from saved data.`,
+    );
+    setPlayersUploadEnabled(true);
+    setTeamsUploadEnabled(true);
+    teamsState = await initTeamsState();
+    renderTeamsData();
+  }
 
-  // Render teams panels
-  renderTeamsData();
+  const storedPlayers = loadStoredJson(LS_PLAYERS_DATA);
+  if (storedPlayers && Object.keys(storedPlayers).length > 0) {
+    allPlayers = storedPlayers;
+    playersLoaded = true;
+    setUploadStatus(
+      "players-upload-status",
+      `Loaded ${Object.keys(allPlayers).length} players from saved data.`,
+    );
+    setPlayersUiEnabled(true);
+    setPlayersUploadEnabled(true);
+  }
+
+  if (teamsLoaded && playersLoaded) {
+    setExcelModalVisible(false);
+  }
 
   // Wire up player load button
   document
@@ -484,4 +739,28 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   // Wire up reset
   document.getElementById("reset-btn").addEventListener("click", resetAuction);
+
+  // Wire up Excel uploads
+  document
+    .getElementById("load-teams-btn")
+    .addEventListener("click", handleTeamsLoad);
+  document
+    .getElementById("load-players-btn")
+    .addEventListener("click", handlePlayersLoad);
+  document
+    .getElementById("teams-file-input")
+    .addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (file) {
+        setUploadStatus("teams-upload-status", `Selected: ${file.name}`);
+      }
+    });
+  document
+    .getElementById("players-file-input")
+    .addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (file) {
+        setUploadStatus("players-upload-status", `Selected: ${file.name}`);
+      }
+    });
 });

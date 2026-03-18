@@ -40,6 +40,49 @@
       </h1>
     </div>
 
+    <!-- Excel Upload Modal -->
+    <div id="excel-modal" class="modal-overlay">
+      <div class="modal-content">
+        <h2>Upload Excel</h2>
+        <div class="modal-columns">
+          <div class="modal-col">
+            <h3>Team Captains</h3>
+            <div class="upload-row">
+              <input
+                type="file"
+                id="teams-file-input"
+                class="file-input"
+                accept=".xlsx,.xls"
+              />
+              <button id="load-teams-btn" class="load-btn">
+                📄 Load Excel
+              </button>
+            </div>
+            <p id="teams-upload-status" class="info-text"></p>
+          </div>
+          <div class="modal-col">
+            <h3>Players List</h3>
+            <div class="upload-row">
+              <input
+                type="file"
+                id="players-file-input"
+                class="file-input"
+                accept=".xlsx,.xls"
+                disabled
+              />
+              <button id="load-players-btn" class="load-btn" disabled>
+                📄 Load Excel
+              </button>
+            </div>
+            <p id="players-upload-status" class="info-text"></p>
+          </div>
+        </div>
+        <p class="modal-help">
+          First upload team captains, then upload players list.
+        </p>
+      </div>
+    </div>
+
     <div class="main-content">
       <!-- Header -->
       <header class="header">
@@ -80,10 +123,11 @@
                 type="text"
                 id="employee-id-input"
                 class="player-id-input"
-                placeholder="Enter Employee ID"
+                placeholder="Upload Excel to start"
                 autocomplete="off"
+                disabled
               />
-              <button id="load-player-btn" class="load-btn">
+              <button id="load-player-btn" class="load-btn" disabled>
                 🔍 Load Player
               </button>
             </div>
@@ -110,35 +154,35 @@
           <div class="stats-grid">
             <div class="stat-item">
               <p><strong>🏏 Rank</strong></p>
-              <p class="some-stat" id="batting-rank">N/A</p>
+              <p class="some-stat" id="batting-rank">--</p>
             </div>
             <div class="stat-item">
               <p><strong>⚾ Rank</strong></p>
-              <p class="some-stat" id="bowling-rank">N/A</p>
+              <p class="some-stat" id="bowling-rank">--</p>
             </div>
             <div class="stat-item">
               <p><strong>🏏 Innings</strong></p>
-              <p class="some-stat" id="innings-batting">N/A</p>
+              <p class="some-stat" id="innings-batting">--</p>
             </div>
             <div class="stat-item">
               <p><strong>⚾ Innings</strong></p>
-              <p class="some-stat" id="innings-bowling">N/A</p>
+              <p class="some-stat" id="innings-bowling">--</p>
             </div>
             <div class="stat-item">
               <p><strong>🏏 Strike Rate</strong></p>
-              <p class="some-stat" id="strike-rate">N/A</p>
+              <p class="some-stat" id="strike-rate">--</p>
             </div>
             <div class="stat-item">
               <p><strong>⚾ Wickets</strong></p>
-              <p class="some-stat" id="wickets">N/A</p>
+              <p class="some-stat" id="wickets">--</p>
             </div>
             <div class="stat-item">
               <p><strong>🏏 Runs</strong></p>
-              <p class="some-stat" id="runs">N/A</p>
+              <p class="some-stat" id="runs">--</p>
             </div>
             <div class="stat-item">
               <p><strong>⚾ Economy</strong></p>
-              <p class="some-stat" id="economy">N/A</p>
+              <p class="some-stat" id="economy">--</p>
             </div>
           </div>
 
